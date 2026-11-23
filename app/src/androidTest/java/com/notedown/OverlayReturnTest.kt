@@ -171,30 +171,27 @@ class OverlayReturnTest {
             val recordingPill = Rect().also { checkNotNull(overlayButton("Recording controls")).getBoundsInScreen(it) }
             val cancelPill = Rect().also { checkNotNull(overlayButton("Cancel")).getBoundsInScreen(it) }
             val timePill = Rect().also { checkNotNull(overlayButton("Elapsed recording time")).getBoundsInScreen(it) }
-            val finishPill = Rect().also { checkNotNull(overlayButton("Stop without cleanup")).getBoundsInScreen(it) }
-            assertTrue("Cancel, time and finish have separate gaps", cancelPill.right < timePill.left && timePill.right < finishPill.left)
-            assertEquals(cancelPill.top, timePill.top)
-            assertEquals(timePill.top, finishPill.top)
-            assertEquals(cancelPill.height(), timePill.height())
-            assertEquals(timePill.height(), finishPill.height())
-            assertTrue("Center time pill is wider than the icon buttons", timePill.width() > cancelPill.width())
-            assertEquals(recordingPill.left, cancelPill.left)
-            assertEquals(recordingPill.right, finishPill.right)
             val menuPill = Rect().also { checkNotNull(overlayButton("Show cleanup profiles")).getBoundsInScreen(it) }
-            assertEquals("Menu pill matches timer width", timePill.width(), menuPill.width())
-            assertEquals("Menu pill aligns beneath timer", timePill.centerX(), menuPill.centerX())
-            assertEquals(timePill.height(), menuPill.height())
-            assertTrue("Menu pill is separated below timer", menuPill.top > timePill.bottom)
+            val finishPill = Rect().also { checkNotNull(overlayButton("Stop without cleanup")).getBoundsInScreen(it) }
+            val ordered = listOf(cancelPill, timePill, menuPill, finishPill)
+            assertTrue("Cancel, timer, menu and stop have separate touch targets in order",
+                ordered.zipWithNext().all { (left, right) -> left.right < right.left })
+            assertTrue("All four controls share the recording pill and row",
+                ordered.all { recordingPill.contains(it) && it.top == timePill.top && it.bottom == timePill.bottom })
+            assertTrue("The timer is wider than the icon buttons", timePill.width() > cancelPill.width())
             assertTrue(checkNotNull(overlayButton("Show cleanup profiles")).performAction(AccessibilityNodeInfo.ACTION_CLICK))
-            await("profile pills replace the menu") { overlayButton("Stop and apply Shortcut test") != null }
-            assertNull("Menu is replaced, not added to the list", overlayButton("Show cleanup profiles"))
+            await("show shortcut") { overlayButton("Stop and apply Shortcut test") != null }
             assertNotNull("Opening menu keeps recording", overlayButton("Stop without cleanup"))
+            val collapse = Rect().also { checkNotNull(overlayButton("Hide cleanup profiles")).getBoundsInScreen(it) }
             val expandedRecordingPill = Rect().also { checkNotNull(overlayButton("Recording controls")).getBoundsInScreen(it) }
             val profilePill = Rect().also { checkNotNull(overlayButton("Stop and apply Shortcut test")).getBoundsInScreen(it) }
-            assertEquals("Profile pill matches control pill width", expandedRecordingPill.width(), profilePill.width())
-            assertEquals("Profile pill matches control pill height", expandedRecordingPill.height(), profilePill.height())
-            assertEquals("Pills align vertically", expandedRecordingPill.left, profilePill.left)
-            assertTrue("Separate pills have a transparent gap", profilePill.top > expandedRecordingPill.bottom)
+            assertTrue("The collapse button stays in the same position within the recording pill",
+                expandedRecordingPill.contains(collapse) &&
+                    collapse.left - expandedRecordingPill.left == menuPill.left - recordingPill.left &&
+                    collapse.top - expandedRecordingPill.top == menuPill.top - recordingPill.top)
+            assertTrue("Expanded panel aligns beneath the recording pill",
+                kotlin.math.abs(expandedRecordingPill.centerX() - profilePill.centerX()) <= 1)
+            assertTrue("Cleanup rows appear beneath the recording pill", profilePill.top >= expandedRecordingPill.bottom)
             assertNull(overlayButton("Stop and apply More test"))
             assertTrue(checkNotNull(overlayButton("More…")).performAction(AccessibilityNodeInfo.ACTION_CLICK))
             await("other profiles in More") { overlayButton("Stop and apply More test") != null }
@@ -216,6 +213,11 @@ class OverlayReturnTest {
             }
             assertTrue("Expanded controls should stay on-screen: $controls", controls.left >= 0 && controls.top >= 0 &&
                 controls.right <= screenWidth && controls.bottom <= context.resources.displayMetrics.heightPixels)
+            assertTrue(checkNotNull(overlayButton("Hide cleanup profiles")).performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            await("profiles hidden while recording") {
+                overlayButton("Show cleanup profiles") != null && overlayButton("Stop and apply Shortcut test") == null
+            }
+            assertNotNull("Closing the menu keeps recording", overlayButton("Stop without cleanup"))
             assertTrue(checkNotNull(overlayButton("Cancel")).performAction(AccessibilityNodeInfo.ACTION_CLICK))
             await("idle after cancelling") { overlayButton("Start voice dictation") != null }
             assertTrue(checkNotNull(overlayButton("Start voice dictation")).performAction(AccessibilityNodeInfo.ACTION_CLICK))

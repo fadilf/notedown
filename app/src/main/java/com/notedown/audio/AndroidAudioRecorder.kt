@@ -12,6 +12,8 @@ import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.abs
 
 class AndroidAudioRecorder(private val context: Context) : AudioRecorder {
     private val mutex = Mutex()
@@ -20,6 +22,7 @@ class AndroidAudioRecorder(private val context: Context) : AudioRecorder {
     private var writer: Job? = null
     private var session: RecordingSession? = null
     private var file: File? = null
+    private val pcmPeak = AtomicInteger()
     private var monotonicStart = 0L
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, _ -> /* Stop retains any recoverable PCM. */ })
     override suspend fun startRecording(wav: Boolean): RecordingSession = mutex.withLock { withContext(Dispatchers.IO) {
@@ -28,6 +31,7 @@ class AndroidAudioRecorder(private val context: Context) : AudioRecorder {
         val next = RecordingSession(UUID.randomUUID().toString(), System.currentTimeMillis())
         val output = File(context.filesDir, "recordings/${next.id}.${if (wav) "wav" else "m4a"}").apply { parentFile!!.mkdirs() }
         file = output
+        pcmPeak.set(0)
         try {
             if (wav) {
                 val buffer = maxOf(AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT), 4096)
@@ -40,7 +44,14 @@ class AndroidAudioRecorder(private val context: Context) : AudioRecorder {
                         stream.write(ByteArray(44)); val bytes = ByteArray(buffer)
                         while (isActive) {
                             val count = input.read(bytes, 0, bytes.size)
-                            if (count > 0) stream.write(bytes, 0, count) else error("Microphone interrupted")
+                            check(count > 0) { "Microphone interrupted" }
+                            stream.write(bytes, 0, count)
+                            var peak = 0
+                            for (index in 0 until count - 1 step 2) {
+                                val sample = (bytes[index].toInt() and 0xff) or (bytes[index + 1].toInt() shl 8)
+                                peak = maxOf(peak, abs(sample))
+                            }
+                            pcmPeak.accumulateAndGet(peak, ::maxOf)
                         }
                     }
                 }
@@ -55,6 +66,10 @@ class AndroidAudioRecorder(private val context: Context) : AudioRecorder {
             monotonicStart = SystemClock.elapsedRealtime(); session = next; next
         } catch (e: Exception) { release(); output.delete(); file = null; throw e }
     } }
+    override suspend fun amplitude(sessionId: String): Int = mutex.withLock {
+        if (session?.id != sessionId) return@withLock 0
+        withContext(Dispatchers.IO) { recorder?.maxAmplitude ?: pcmPeak.getAndSet(0) }
+    }
     override suspend fun stopRecording(): RecordingEntity = mutex.withLock { withContext(Dispatchers.IO) {
         val current = checkNotNull(session)
         val output = checkNotNull(file)

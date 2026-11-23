@@ -16,7 +16,7 @@ APKs appear here after the first automated release. If no release is available y
 
 ## Screenshots
 
-Record in another app, choose a cleanup profile, and insert the formatted result into your text field.
+Record in another app, choose a cleanup profile, and insert the formatted result into your text field. These screenshots were captured on an Android 15 emulator with a sample note and simulated transcription.
 
 <table>
   <tr>
@@ -25,23 +25,25 @@ Record in another app, choose a cleanup profile, and insert the formatted result
     <th>Keep writing</th>
   </tr>
   <tr>
-    <td><img src="docs/assets/screenshots/floating-recording.jpg" alt="Notedown's floating recording timer, cancel button, check mark, and cleanup menu above the keyboard in a notes app" width="250"></td>
-    <td><img src="docs/assets/screenshots/cleanup-shortcuts.jpg" alt="Expanded floating cleanup menu with Simple cleanup, List, and Checklist profiles" width="250"></td>
-    <td><img src="docs/assets/screenshots/inserted-checklist.jpg" alt="A dictated four-item to-do list inserted as a checklist in the notes app" width="250"></td>
+    <td><img src="docs/assets/screenshots/floating-recording.png" alt="Floating recording pill with Cancel, timer, hamburger menu, and red check mark above the keyboard" width="250"></td>
+    <td><img src="docs/assets/screenshots/cleanup-shortcuts.png" alt="Expanded floating menu with General cleanup, List, Checklist, and More beneath the recording pill" width="250"></td>
+    <td><img src="docs/assets/screenshots/inserted-checklist.png" alt="Four Markdown checklist items inserted into the sample note above the keyboard" width="250"></td>
   </tr>
 </table>
 
 <details>
-<summary>History and cleanup settings</summary>
+<summary>Recordings, Scratchpad, and cleanup settings</summary>
 
 <table>
   <tr>
     <th>Revisit recordings</th>
+    <th>Draft in Scratchpad</th>
     <th>Customize cleanup profiles</th>
   </tr>
   <tr>
-    <td valign="top"><img src="docs/assets/screenshots/recording-history.jpg" alt="Notedown history showing the saved checklist, original transcript option, playback button, and transcription model" width="300"></td>
-    <td valign="top"><img src="docs/assets/screenshots/cleanup-profiles.jpg" alt="Cleanup profile settings with reorder handles, edit buttons, shortcut switches, and an Add profile button" width="300"></td>
+    <td valign="top"><img src="docs/assets/screenshots/recording-history.png" alt="Recordings showing the saved checklist, playback controls, model names, and original transcript option" width="250"></td>
+    <td valign="top"><img src="docs/assets/screenshots/scratchpad.png" alt="Scratchpad with a sample draft, undo and redo controls, Ask AI, and a red microphone button" width="250"></td>
+    <td valign="top"><img src="docs/assets/screenshots/cleanup-profiles.png" alt="Cleanup profile settings with profile icons, reorder handles, shortcut switches, and Add profile" width="250"></td>
   </tr>
 </table>
 
@@ -51,7 +53,8 @@ Record in another app, choose a cleanup profile, and insert the formatted result
 
 - Dictate into text fields in other apps.
 - Keep recordings and transcripts so you can listen, copy, or transcribe again.
-- Browse white paper-style recording cards on a warm cream background, with readable sans-serif transcripts, a bold serif wordmark, and amber accents. This paper theme stays consistent even when Android uses dark mode. The bottom bar centers a raised circular Dictate button between History and Settings; before a key and model are configured, it opens Settings.
+- Switch between Recordings, Scratchpad, and Settings. The interface uses neutral backgrounds, white cards, red recording controls, and blue selections in either Android appearance mode.
+- Write or dictate in Scratchpad, review or re-say a take, and copy the full draft. Ask AI can revise a draft through OpenRouter and lets you accept or reject changes inline.
 - Choose a transcription model through OpenRouter.
 - Finish floating dictation with a named cleanup profile: General cleanup, List, Checklist, or your own custom formatting instructions and model.
 - Optionally skip long silences locally before transcription, keeping the original recording.
@@ -77,21 +80,23 @@ Notification permission is optional; it makes recording controls easier to acces
 
 1. Open a text field in another app so the keyboard appears.
 2. Tap the floating microphone and speak.
-3. Tap the **check mark** to save and transcribe without cleanup. To apply formatting, tap the **menu pill** below the timer to reveal your cleanup profiles, then tap a **profile pill** to stop and apply it. The result is inserted into the currently focused text field, replacing any selected text.
+3. Tap the **check mark** to save and transcribe without cleanup. To apply formatting, tap the **menu** between the timer and the check mark, then tap a **cleanup profile** to stop and apply it. The result is inserted into the currently focused text field, replacing any selected text.
 
-Drag the microphone to reposition it. While recording, the top row has three separate cream controls with dark text/icons: **Cancel** on the left, a wider elapsed-time pill in the center, and the **check mark** on the right, with transparent gaps between them. Drag the time pill to move the controls. Tap **Cancel** to discard a recording without sending it for transcription.
+Drag the microphone to reposition it. While recording, the dark control bar has **Cancel** on the left, a white elapsed-time pill, a **menu** for cleanup profiles, and a red **check mark** on the right. Drag the time pill to move the controls. Tap **Cancel** to discard a recording without sending it for transcription.
 
-Manage **Cleanup profiles** in Settings. General cleanup, List, and Checklist are provided to start; each has an editable name, prompt, cleanup model, and icon. Choose a model before using a profile. Add as many profiles as you need, reorder them, and enable **Show below recording controls** for shortcuts in the expanded menu. Each recording starts with profiles hidden behind a hamburger menu pill centered below the timer. Tapping it replaces it with separate profile pills matching the full top row's width and height, with transparent gaps between them. Other saved profiles appear under **More…**; opening either menu keeps recording until you choose a profile. Long shortcut lists scroll above the keyboard. On upgrade, General cleanup retains your existing cleanup model, custom prompt, and enabled preference.
+Manage **Cleanup profiles** in Settings. General cleanup, List, and Checklist are provided to start; each has an editable name, prompt, cleanup model, and icon. Choose a model before using a profile. Add as many profiles as you need, reorder them, and enable **Show below recording controls** for shortcuts in the expanded menu. Each recording starts with profiles hidden behind the menu button in the recording bar. Tap it to expand the panel or close it again. Other saved profiles appear under **More…**; opening either menu keeps recording until you choose a profile. Long shortcut lists scroll above the keyboard. On upgrade, General cleanup retains your existing cleanup model, custom prompt, and enabled preference.
 
-New profiles use a simple cleanup/sparkles icon by default. In the profile editor, choose **Profile icon** to select Cleanup, List, Checklist, Note, Email, Chat, Code, or Translate. The selected icon appears on the left inside that profile's floating pill. Existing profiles without an icon also use the cleanup icon.
+New profiles use a simple cleanup/sparkles icon by default. In the profile editor, choose **Profile icon** to select Cleanup, List, Checklist, Note, Email, Chat, Code, or Translate. The selected icon appears beside the profile in the floating menu and on its Scratchpad tile. Existing profiles without an icon also use the cleanup icon.
 
 The starter Checklist profile requests Markdown task items (`- [ ] Task`), one per line. Updates correct its original bare-checkbox prompt automatically if those instructions have not been customized.
 
-In the profile list, drag the handle on the left up or down to change the order; the list scrolls when you drag near the screen edges. Drop to save the new order. The pencil immediately to the left of each enable switch opens the profile editor. Accessibility actions on the drag handle also support moving a profile up or down.
+In the profile list, drag the handle on the left up or down to change the order; the list scrolls when you drag near the screen edges. Drop to save the new order. Tap the profile name or icon to open its editor. Accessibility actions on the drag handle also support moving a profile up or down.
 
-Cleanup is chosen per recording. Notification Stop, the ten-minute limit, in-app recording, and history retranscription produce transcription without cleanup. Cleanup failure leaves the raw transcript usable, and queued work retains the chosen profile's model and prompt even if you edit or delete that profile later.
+Cleanup is chosen per recording. Notification Stop, the ten-minute limit, No cleanup in Scratchpad, and history retranscription produce transcription without cleanup. Cleanup failure leaves the raw transcript usable, and queued work retains the chosen profile's model and prompt even if you edit or delete that profile later.
 
-You can also use **Dictate** inside Notedown without enabling accessibility. In-app recordings and history retranscriptions do not insert text automatically. Open history to play recordings, copy text, try another model, switch transcript versions, or delete recordings.
+You can dictate in **Scratchpad** without enabling accessibility. Tap its mic, speak, then tap **Keep** to transcribe into the draft at the cursor or replace its selection. **Re-say** replaces the highlighted take. If the app closes before transcription finishes, you can find the result in Recordings. Open **Recordings** to play audio, copy a transcript, try another model, switch versions, or delete recordings. Scratchpad dictation and history retranscriptions never write into another app.
+
+Use **Ask AI** in Scratchpad to type or dictate an instruction, choose a text model, and review the proposed changes. Drafts are saved on this device and are sent to OpenRouter when you submit a rewrite.
 
 If automatic insertion is unavailable, use **Copy**. Notedown only writes to the clipboard when you explicitly ask it to.
 
@@ -101,7 +106,7 @@ Recordings and transcripts are stored privately on your phone. Audio is sent dir
 
 Your API key is encrypted on the device using Android Keystore, and backups are disabled. Uninstalling Notedown deletes local history.
 
-Requests may cost money. The usage screen shows exact API-reported costs and marks missing costs as unavailable. Deleting history does not delete the usage ledger.
+Requests may cost money. The usage section in Settings shows exact API-reported costs and marks missing costs as unavailable. Deleting history does not delete the usage ledger.
 
 ## Limits and retries
 
@@ -145,3 +150,5 @@ python3 -B -m unittest discover -s .github/scripts -p 'test_*.py'
 Device tests require a running emulator or device; audio tests use its microphone. Automated API tests use fakes and do not spend OpenRouter credits. The release workflow runs JVM tests and lint; device and live API checks are separate.
 
 See **[Device verification](docs/TESTING.md)** for keyboard compatibility, physical-device checks, and live API testing.
+
+Interface fonts are bundled under the SIL Open Font License. See [Inter](app/src/main/assets/licenses/inter.txt) and [JetBrains Mono](app/src/main/assets/licenses/jetbrains_mono.txt).

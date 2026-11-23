@@ -62,7 +62,7 @@ import javax.inject.Inject
         return FocusedEditorResolver(packageName).resolve(windows)
     }
     private fun begin(anchor: Rect) {
-        if (focusedEditor() == null) return
+        if (sessions.isBusy || focusedEditor() == null) return
         // Do not bring Notedown's task (possibly still showing permission Settings)
         // in front of the editor. This short-lived task is removed after mic startup.
         startActivity(CaptureActivity.overlayIntent(this, anchor))
@@ -72,6 +72,7 @@ import javax.inject.Inject
     private fun render() {
         if (!::overlay.isInitialized) return
         val state = sessions.state.value
+        if (state != DictationState.Idle && sessions.scratchpadCapture != null) { overlay.hide(); return }
         val ime = keyboard.detect(windows)
         val node = focusedEditor()
         val canShowIdle = config.overlay && ime.visible && node?.isEditable == true && !node.isPassword && node.packageName.toString() != packageName

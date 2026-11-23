@@ -18,6 +18,7 @@ import javax.inject.Singleton
     val usage = dao.usage()
     fun transcript(id: String) = dao.observeTranscript(id)
     suspend fun save(recording: RecordingEntity) = dao.insert(recording)
+    suspend fun saveUsage(entry: UsageEntity) = dao.insert(entry)
     suspend fun delete(id: String) = withContext(Dispatchers.IO) {
         val recording = dao.recording(id) ?: return@withContext
         // Cascade transcript versions, but preserve the usage ledger for accurate lifetime costs.

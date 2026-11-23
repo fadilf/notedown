@@ -14,20 +14,20 @@ import java.io.File
 import java.io.IOException
 import javax.inject.Inject
 
-fun safeApiError(error: Throwable): String = when (error) {
+fun safeApiError(error: Throwable, audio: Boolean = true): String = when (error) {
     is HttpException -> when (error.code()) {
         401, 403 -> "API key rejected. Replace or validate it in Settings."
         402 -> "OpenRouter credits are exhausted. Add credits and retry."
         404 -> "Model unavailable. Refresh models and select another."
-        413 -> "Audio exceeds provider size limits. Use a shorter recording."
+        413 -> if (audio) "Audio exceeds provider size limits. Use a shorter recording." else "Draft exceeds provider size limits. Use a shorter draft."
         429 -> "Rate limited. Wait before retrying."
-        400, 415, 422 -> "Provider rejected audio or options. Try WAV mode with Skip silence off, another language, or another model."
+        400, 415, 422 -> if (audio) "Provider rejected audio or options. Try WAV mode with Skip silence off, another language, or another model." else "Provider rejected the rewrite request. Try another model."
         in 500..599 -> "OpenRouter or its provider is temporarily unavailable. Retry later."
         else -> "OpenRouter request failed (HTTP ${error.code()})."
     }
-    is java.net.SocketTimeoutException -> "Request timed out. Audio is saved; retry from history."
-    is IOException -> "Network unavailable. Audio is saved; retry when connected."
-    else -> "Request failed. Audio is saved; check your model and settings."
+    is java.net.SocketTimeoutException -> if (audio) "Request timed out. Audio is saved; retry from history." else "Rewrite timed out. Your draft is saved on this device."
+    is IOException -> if (audio) "Network unavailable. Audio is saved; retry when connected." else "Network unavailable. Try again when connected."
+    else -> if (audio) "Request failed. Audio is saved; check your model and settings." else "Rewrite failed. Check your model and settings."
 }
 fun reportedCost(usage: JsonObject?): String? = usage?.get("cost")?.jsonPrimitive?.contentOrNull?.let { runCatching { it.toBigDecimal().toPlainString() }.getOrNull() }
 class TranscriptionService @Inject constructor(private val api: OpenRouterApi, private val keys: ApiKeyStorage,

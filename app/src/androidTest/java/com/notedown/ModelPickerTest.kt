@@ -86,7 +86,7 @@ class ModelPickerTest {
         )
         fun findIn(node: AccessibilityNodeInfo?, text: String): AccessibilityNodeInfo? {
             if (node == null) return null
-            if (node.text?.toString()?.contains(text) == true) return node
+            if (node.text?.toString()?.contains(text) == true || node.contentDescription?.toString() == text) return node
             for (index in 0 until node.childCount) findIn(node.getChild(index), text)?.let { return it }
             return null
         }

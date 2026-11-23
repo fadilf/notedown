@@ -31,6 +31,7 @@ import javax.inject.Inject
     private var requested = false
     private val microphone = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> if (granted) begin() else closeCapture() }
     override fun onCreate(savedInstanceState: Bundle?) {
+        val scratchpad = intent.getStringExtra(RecordingService.EXTRA_SCRATCHPAD_CAPTURE)
         val overlayCapture = intent.getBooleanExtra(EXTRA_OVERLAY, false)
         if (overlayCapture) setTheme(R.style.Theme_Notedown_Capture_Overlay)
         super.onCreate(savedInstanceState)
@@ -46,7 +47,7 @@ import javax.inject.Inject
             val state by sessions.state.collectAsState()
             if (overlayCapture) {
                 Surface(shape = MaterialTheme.shapes.extraLarge, color = colorResource(R.color.brand_charcoal),
-                    contentColor = colorResource(R.color.brand_cream)) {
+                    contentColor = colorResource(R.color.brand_white)) {
                     if (state is DictationState.Error) {
                         Column(Modifier.padding(16.dp)) {
                             Text((state as DictationState.Error).message)
@@ -55,9 +56,16 @@ import javax.inject.Inject
                     } else {
                         Row(Modifier.heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            CircularProgressIndicator(Modifier.size(20.dp), color = colorResource(R.color.brand_cream), strokeWidth = 2.dp)
+                            CircularProgressIndicator(Modifier.size(20.dp), color = colorResource(R.color.brand_white), strokeWidth = 2.dp)
                             Text("Starting…", style = MaterialTheme.typography.bodyMedium)
                         }
+                    }
+                }
+            } else if (scratchpad != null && state !is DictationState.Error) {
+                Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.inverseSurface) {
+                    Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(Modifier.size(20.dp), color = MaterialTheme.colorScheme.inverseOnSurface, strokeWidth = 2.dp)
+                        Text("Starting microphone…", color = MaterialTheme.colorScheme.inverseOnSurface)
                     }
                 }
             } else Surface(shape = MaterialTheme.shapes.large) { Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -70,7 +78,11 @@ import javax.inject.Inject
         } }
         if (overlayCapture) positionStartupChip()
         lifecycleScope.launch { sessions.state.collect { state ->
-            if (state is DictationState.Recording && intent.getBooleanExtra(EXTRA_OVERLAY, false)) closeCapture()
+            if (state is DictationState.Recording && (overlayCapture || (scratchpad != null && sessions.scratchpadCapture == scratchpad))) {
+                if (scratchpad != null) setResult(RESULT_OK)
+                closeCapture()
+            }
+            if (state is DictationState.Error && scratchpad != null && sessions.scratchpadCapture == scratchpad) closeCapture()
         } }
     }
     private fun positionStartupChip() {
@@ -105,8 +117,10 @@ import javax.inject.Inject
     }
     private fun begin() {
         // Called only while this visible, user-launched activity is resumed.
+        if (sessions.isBusy) { closeCapture(); return }
         try { startForegroundService(Intent(this, RecordingService::class.java)
-            .putExtra(RecordingService.EXTRA_INSERT_INTO_FOCUSED_FIELD, intent.getBooleanExtra(EXTRA_OVERLAY, false))) }
+            .putExtra(RecordingService.EXTRA_INSERT_INTO_FOCUSED_FIELD, intent.getBooleanExtra(EXTRA_OVERLAY, false))
+            .putExtra(RecordingService.EXTRA_SCRATCHPAD_CAPTURE, intent.getStringExtra(RecordingService.EXTRA_SCRATCHPAD_CAPTURE))) }
         catch (_: RuntimeException) { android.widget.Toast.makeText(this, "Microphone could not start. Reopen Notedown and check permissions.", android.widget.Toast.LENGTH_LONG).show(); closeCapture() }
     }
     companion object {

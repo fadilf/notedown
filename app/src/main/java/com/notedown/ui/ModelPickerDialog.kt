@@ -1,6 +1,10 @@
 package com.notedown.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -9,7 +13,12 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.compose.ui.platform.LocalView
+import android.view.Gravity
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
@@ -43,16 +52,30 @@ internal fun ModelPickerDialog(
     }
     var expandedId by remember { mutableStateOf<String?>(null) }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
+        SideEffect { dialogWindow?.setGravity(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL) }
         Surface(
-            modifier = Modifier.padding(16.dp).widthIn(max = 720.dp).fillMaxWidth().fillMaxHeight(0.85f),
-            shape = MaterialTheme.shapes.extraLarge,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh
+            modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth().fillMaxHeight(0.93f),
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            color = MaterialTheme.colorScheme.surface
         ) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(label, style = MaterialTheme.typography.headlineSmall)
-                OutlinedTextField(query, onQueryChange, label = { Text("Search models") },
-                    singleLine = true, modifier = Modifier.fillMaxWidth())
-                Text("USD per 1M tokens · catalog rates", style = MaterialTheme.typography.labelMedium)
+            Column(Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Surface(Modifier.align(Alignment.CenterHorizontally).size(36.dp, 4.dp),
+                    shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.outlineVariant) {}
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(label, Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
+                    IconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, "Close") }
+                }
+                TextField(query, onQueryChange, placeholder = { Text("Search models") },
+                    leadingIcon = { Icon(Icons.Outlined.Search, null) }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Search models" },
+                    shape = MaterialTheme.shapes.medium,
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.background,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.background,
+                        focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent
+                    ))
                 Column(Modifier.weight(1f).fillMaxWidth()) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically) {
@@ -75,8 +98,8 @@ internal fun ModelPickerDialog(
                             Column {
                                 Row(
                                     Modifier.fillMaxWidth()
-                                        .background(if (isSelected) MaterialTheme.colorScheme.secondaryContainer
-                                            else MaterialTheme.colorScheme.surfaceContainerHigh)
+                                        .background(if (isSelected) MaterialTheme.colorScheme.primaryContainer
+                                            else MaterialTheme.colorScheme.surface)
                                         .selectable(isSelected, role = Role.RadioButton, onClick = { onSelect(model.id) })
                                         .padding(horizontal = 8.dp, vertical = 16.dp),
                                     verticalAlignment = Alignment.CenterVertically
@@ -84,7 +107,7 @@ internal fun ModelPickerDialog(
                                     Column(Modifier.weight(2f).padding(end = 8.dp)) {
                                         if (isSelected) Text("✓ Selected", style = MaterialTheme.typography.labelSmall)
                                         Text(model.name, style = MaterialTheme.typography.titleSmall)
-                                        Text(model.id, style = MaterialTheme.typography.bodySmall)
+                                        Text(model.id, style = MaterialTheme.typography.labelSmall.copy(fontFamily = Mono), color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                     PriceCell(tokenPricePerMillion(model.pricing?.get("prompt")))
                                     PriceCell(tokenPricePerMillion(model.pricing?.get("completion")))
@@ -105,8 +128,8 @@ internal fun ModelPickerDialog(
                         }
                     }
                 }
-                Text("Tap a heading to sort; tap a row to select.", style = MaterialTheme.typography.bodySmall)
-                TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { Text("Close") }
+                Text("USD per 1M tokens · catalog rates · tap a heading to sort", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -134,5 +157,5 @@ private fun SortHeader(
 @Composable
 private fun RowScope.PriceCell(text: String) {
     Text(text, Modifier.weight(1f).padding(start = 4.dp),
-        style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.End)
+        style = MaterialTheme.typography.bodySmall.copy(fontFamily = Mono), textAlign = TextAlign.End)
 }

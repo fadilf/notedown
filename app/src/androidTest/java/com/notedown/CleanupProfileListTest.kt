@@ -38,7 +38,7 @@ class CleanupProfileListTest {
         val chosen = AtomicReference(CleanupProfileIcon.CLEANUP)
         fun find(node: AccessibilityNodeInfo?, text: String): AccessibilityNodeInfo? {
             if (node == null) return null
-            if (node.text?.toString() == text) return node
+            if (node.text?.toString() == text || node.contentDescription?.toString() == text) return node
             for (index in 0 until node.childCount) find(node.getChild(index), text)?.let { return it }
             return null
         }
@@ -64,11 +64,9 @@ class CleanupProfileListTest {
                     CleanupProfileIconPicker(selected) { selected = it; chosen.set(it) }
                 } }
             } }
-            click("Profile icon: Cleanup")
             click("Email")
             instrumentation.waitForIdleSync()
             assertEquals(CleanupProfileIcon.EMAIL, chosen.get())
-            click("Profile icon: Email")
             click("Cleanup")
             instrumentation.waitForIdleSync()
             assertEquals(CleanupProfileIcon.CLEANUP, chosen.get())
@@ -145,9 +143,9 @@ class CleanupProfileListTest {
                     }
                 }
             } }
-            val pencil = bounds("Edit Alpha")
+            val editRow = bounds("Edit Alpha")
             val toggle = bounds("Show Alpha below recording controls")
-            assertTrue("Pencil is immediately left of the enable switch", pencil.right <= toggle.left)
+            assertTrue("The profile row is left of its separate shortcut switch", editRow.right <= toggle.left)
             gesture("Alpha", "Gamma")
             await { saved.get().map { it.id } == listOf("Beta", "Gamma", "Alpha") }
             await { bounds("Reorder Alpha").top > bounds("Reorder Gamma").top }

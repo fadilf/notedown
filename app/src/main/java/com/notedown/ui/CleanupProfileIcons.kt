@@ -2,6 +2,10 @@ package com.notedown.ui
 
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -33,20 +37,27 @@ internal val CleanupProfileIcon.drawableResource: Int get() = when (this) {
     CleanupProfileIcon.TRANSLATE -> R.drawable.ic_profile_translate
 }
 
-@Composable internal fun CleanupProfileIconPicker(selected: CleanupProfileIcon, change: (CleanupProfileIcon) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Column {
-        OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) {
-            Icon(painterResource(selected.drawableResource), contentDescription = null, modifier = Modifier.size(24.dp))
-            Spacer(Modifier.width(8.dp))
-            Text("Profile icon: ${selected.label}")
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+@Composable
+internal fun CleanupProfileIconPicker(selected: CleanupProfileIcon, change: (CleanupProfileIcon) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("Profile icon", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+        FlowRow(Modifier.fillMaxWidth().selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             CleanupProfileIcon.entries.forEach { icon ->
-                DropdownMenuItem(text = { Text(icon.label) },
-                    leadingIcon = { Icon(painterResource(icon.drawableResource), contentDescription = null) },
-                    trailingIcon = { if (icon == selected) Text("✓") },
-                    onClick = { change(icon); open = false })
+                val active = icon == selected
+                Surface(
+                    selected = active, onClick = { change(icon) },
+                    modifier = Modifier.size(48.dp).semantics { contentDescription = icon.label },
+                    shape = MaterialTheme.shapes.small,
+                    color = if (active) colors.inverseSurface else colors.surface,
+                    contentColor = if (active) colors.inverseOnSurface else colors.onSurface,
+                    border = BorderStroke(1.dp, if (active) colors.inverseSurface else colors.outlineVariant)
+                ) {
+                    Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
+                        Icon(painterResource(icon.drawableResource), null, Modifier.size(20.dp))
+                    }
+                }
             }
         }
     }

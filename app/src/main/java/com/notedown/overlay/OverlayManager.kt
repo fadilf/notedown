@@ -5,10 +5,12 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.res.ColorStateList
 import android.graphics.PixelFormat
+import android.graphics.Typeface
 import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
+import android.util.TypedValue
 import android.view.*
 import android.widget.*
 import com.notedown.R
@@ -16,12 +18,16 @@ import com.notedown.domain.DictationState
 import com.notedown.data.CleanupProfile
 import com.notedown.data.CleanupProfileIcon
 import com.notedown.ui.drawableResource
+import kotlin.math.ceil
 
 class OverlayManager(private val service: AccessibilityService, private val start: (Rect) -> Unit, private val stop: () -> Unit,
     private val cancel: () -> Unit, private val retry: (String) -> Unit, private val dismiss: () -> Unit,
     private val moved: (Boolean, Float) -> Unit, private val finishWithProfile: (CleanupProfile) -> Unit = {}) {
     private val charcoal = service.getColor(R.color.brand_charcoal)
-    private val cream = service.getColor(R.color.brand_cream)
+    private val white = service.getColor(R.color.brand_white)
+    private val red = service.getColor(R.color.brand_recording)
+    private val control = 0xFF2A2D35.toInt()
+    private val mono = service.resources.getFont(R.font.jetbrains_mono)
     private val wm = service.getSystemService(WindowManager::class.java)
     private var view: DraggableOverlayLayout? = null
     private var lastRender: String? = null
@@ -48,7 +54,7 @@ class OverlayManager(private val service: AccessibilityService, private val star
             lastPosition = position
         }
         placement = safePlacement(keyboardTop)
-        timer?.text = "● ${elapsed / 60}:${(elapsed % 60).toString().padStart(2,'0')}"
+        timer?.text = elapsedLabel(elapsed)
         if (state !is DictationState.Recording) { moreOpen = false; profilesExpanded = false }
         val signature = "$state/$placement/$position/$profiles/$moreOpen/$profilesExpanded"
         if (lastRender == signature && view != null) return
@@ -95,42 +101,43 @@ class OverlayManager(private val service: AccessibilityService, private val star
             gravity = Gravity.CENTER_VERTICAL
             clipChildren = false
             clipToPadding = false
-            if (!idle && state !is DictationState.Recording) {
-                setPadding(dp(6), dp(4), dp(6), dp(4))
+            if (!idle) {
+                setPadding(dp(6), dp(6), dp(6), dp(6))
                 background = GradientDrawable().apply { setColor(charcoal); cornerRadius = dp(28).toFloat() }
                 elevation = dp(8).toFloat()
             }
         }
         layout.addView(controls)
         fun label(text: String): TextView = TextView(service).apply {
-            this.text = text; setTextColor(cream); setPadding(dp(8),0,dp(8),0)
+            this.text = text; setTextColor(white); setPadding(dp(8),0,dp(8),0)
             controls.addView(this)
         }
         fun button(text: String, description: String = text, click: () -> Unit) {
             controls.addView(Button(service).apply {
                 this.text = text; contentDescription = description
                 minWidth = dp(48); minimumHeight = dp(48)
-                backgroundTintList = ColorStateList.valueOf(cream)
+                backgroundTintList = ColorStateList.valueOf(white)
                 setTextColor(charcoal)
                 setOnClickListener { click() }
             })
         }
-        fun iconButton(icon: Int, description: String, click: () -> Unit) {
+        val buttonSize = dp(48)
+        val gap = dp(6)
+        fun iconButton(icon: Int, description: String, fill: Int, endMargin: Int = 0, click: () -> Unit) {
             controls.addView(ImageButton(service).apply {
                 setImageResource(icon)
-                imageTintList = ColorStateList.valueOf(charcoal)
+                imageTintList = ColorStateList.valueOf(white)
                 setPadding(dp(12), dp(12), dp(12), dp(12))
-                background = RippleDrawable(ColorStateList.valueOf(0x3316181D), GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL; setColor(cream)
+                background = RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL; setColor(fill)
                 }, null)
                 contentDescription = description
-                elevation = dp(8).toFloat()
                 setOnClickListener { click() }
-            }, LinearLayout.LayoutParams(dp(48), dp(48)))
+            }, LinearLayout.LayoutParams(buttonSize, buttonSize).apply { marginEnd = endMargin })
         }
         when (state) {
             DictationState.Idle -> controls.addView(ImageButton(service).apply {
-                setImageResource(com.notedown.R.drawable.ic_notedown)
+                setImageResource(R.drawable.ic_overlay_notedown)
                 imageTintList = null
                 setPadding(0, 0, 0, 0)
                 scaleType = ImageView.ScaleType.FIT_CENTER
@@ -145,52 +152,60 @@ class OverlayManager(private val service: AccessibilityService, private val star
             DictationState.Starting -> Unit
             is DictationState.Recording -> {
                 controls.contentDescription = "Recording controls"
-                iconButton(R.drawable.ic_close, "Cancel", cancel)
+                val hasProfiles = profiles.isNotEmpty()
+                val iconCount = if (hasProfiles) 3 else 2
+                val availableWidth = (placement.right - placement.left).coerceAtLeast(1)
+                val timerSpace = (availableWidth - controls.paddingLeft - controls.paddingRight -
+                    buttonSize * iconCount - gap * iconCount).coerceAtLeast(1)
+                iconButton(R.drawable.ic_close, "Cancel", control, click = cancel)
                 timer = TextView(service).apply {
-                    text = "● ${elapsed / 60}:${(elapsed % 60).toString().padStart(2,'0')}"
+                    text = elapsedLabel(elapsed)
                     contentDescription = "Elapsed recording time"
                     setTextColor(charcoal)
                     textSize = 16f
+                    typeface = mono
                     gravity = Gravity.CENTER
                     setSingleLine()
-                    setPadding(dp(16), 0, dp(16), 0)
-                    // Keep the row stable as the timer grows to the ten-minute limit.
-                    minimumWidth = maxOf(dp(88), kotlin.math.ceil(paint.measureText("● 10:00")).toInt() + dp(32))
-                    background = GradientDrawable().apply { setColor(cream); cornerRadius = dp(24).toFloat() }
-                    elevation = dp(8).toFloat()
-                    controls.addView(this, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(48)).apply {
-                        marginStart = dp(8); marginEnd = dp(8)
+                    setPadding(0, 0, 0, 0)
+                    // Reserve room for every button and the longest timer label.
+                    val labelWidth = ceil(paint.measureText("● 10:00")).toInt()
+                    val timerWidth = maxOf(dp(120), labelWidth + dp(24)).coerceAtMost(timerSpace)
+                    if (labelWidth > timerWidth) {
+                        setTextSize(TypedValue.COMPLEX_UNIT_PX, textSize * timerWidth / labelWidth)
+                    }
+                    background = GradientDrawable().apply { setColor(white); cornerRadius = dp(24).toFloat() }
+                    controls.addView(this, LinearLayout.LayoutParams(timerWidth, buttonSize).apply {
+                        marginStart = gap; marginEnd = gap
                     })
                 }
-                iconButton(R.drawable.ic_check, "Stop without cleanup", stop)
-                // Profile pills match the full three-control row's width and height.
-                controls.measure(View.MeasureSpec.makeMeasureSpec((placement.right - placement.left).coerceAtLeast(1), View.MeasureSpec.AT_MOST),
+                if (hasProfiles) {
+                    iconButton(if (profilesExpanded) R.drawable.ic_close else R.drawable.ic_menu,
+                        if (profilesExpanded) "Hide cleanup profiles" else "Show cleanup profiles", control, endMargin = gap) {
+                        profilesExpanded = !profilesExpanded
+                        moreOpen = false
+                        layout.post { show(state, keyboardTop, left, fraction, elapsed, profiles) }
+                    }
+                }
+                iconButton(R.drawable.ic_check, "Stop without cleanup", red, click = stop)
+                // The expanded menu aligns with the recording bar.
+                controls.measure(View.MeasureSpec.makeMeasureSpec(availableWidth, View.MeasureSpec.AT_MOST),
                     View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
                 val pillWidth = controls.measuredWidth
                 val pillHeight = controls.measuredHeight
                 controls.layoutParams = LinearLayout.LayoutParams(pillWidth, pillHeight)
-                val shortcuts = profiles.filter { it.shortcut }
-                val others = profiles.filterNot { it.shortcut }
-                if (profiles.isNotEmpty() && !profilesExpanded) {
-                    layout.addView(ImageButton(service).apply {
-                        setImageResource(R.drawable.ic_menu)
-                        imageTintList = ColorStateList.valueOf(charcoal)
-                        setPadding(dp(12), dp(12), dp(12), dp(12))
-                        background = RippleDrawable(ColorStateList.valueOf(0x3316181D), GradientDrawable().apply {
-                            setColor(cream); cornerRadius = pillHeight / 2f
-                        }, null)
+                if (hasProfiles && profilesExpanded) {
+                    val shortcuts = profiles.filter { it.shortcut }
+                    val others = profiles.filterNot { it.shortcut }
+                    val menu = LinearLayout(service).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(gap, gap, gap, gap)
+                        background = GradientDrawable().apply { setColor(charcoal); cornerRadius = dp(20).toFloat() }
                         elevation = dp(8).toFloat()
-                        contentDescription = "Show cleanup profiles"
-                        setOnClickListener {
-                            profilesExpanded = true
-                            layout.post { show(state, keyboardTop, left, fraction, elapsed, profiles) }
-                        }
-                    }, LinearLayout.LayoutParams(checkNotNull(timer).measuredWidth, pillHeight).apply { topMargin = dp(8) })
-                } else if (profiles.isNotEmpty()) {
-                    val scroll = ScrollView(service).apply {
-                        background = null
-                        isVerticalScrollBarEnabled = false
                     }
+                    layout.addView(menu, LinearLayout.LayoutParams(pillWidth, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                        topMargin = gap
+                    })
+                    val scroll = ScrollView(service).apply { isVerticalScrollBarEnabled = false }
                     val choices = LinearLayout(service).apply { orientation = LinearLayout.VERTICAL }
                     scroll.addView(choices)
                     fun choice(text: String, description: String = text, icon: CleanupProfileIcon? = null, click: () -> Unit) {
@@ -207,20 +222,21 @@ class OverlayManager(private val service: AccessibilityService, private val star
                             setPadding(dp(16), 0, dp(16), 0)
                             icon?.let {
                                 val drawable = checkNotNull(service.getDrawable(it.drawableResource)).mutate().apply {
-                                    setTint(charcoal)
+                                    setTint(white)
                                     setBounds(0, 0, dp(20), dp(20))
                                 }
                                 setCompoundDrawablesRelative(drawable, null, null, null)
                                 compoundDrawablePadding = dp(12)
                             }
-                            background = RippleDrawable(ColorStateList.valueOf(0x3316181D), GradientDrawable().apply {
-                                setColor(cream); cornerRadius = pillHeight / 2f
-                            }, null)
-                            setTextColor(charcoal)
+                            background = RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), GradientDrawable().apply {
+                                setColor(Color.TRANSPARENT); cornerRadius = dp(12).toFloat()
+                            }, GradientDrawable().apply { setColor(white); cornerRadius = dp(12).toFloat() })
+                            setTextColor(white)
+                            gravity = Gravity.CENTER_VERTICAL or Gravity.START
+                            textSize = 14f
+                            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
                             setOnClickListener { click() }
-                        }, LinearLayout.LayoutParams(pillWidth, pillHeight).apply {
-                            if (choices.childCount > 0) topMargin = dp(8)
-                        })
+                        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)))
                     }
                     (if (moreOpen) others else shortcuts).forEach { profile ->
                         choice(profile.name, "Stop and apply ${profile.name}", profile.icon) {
@@ -232,19 +248,26 @@ class OverlayManager(private val service: AccessibilityService, private val star
                         moreOpen = !moreOpen
                         layout.post { show(state, keyboardTop, left, fraction, elapsed, profiles) }
                     }
-                    val available = (placement.bottom - placement.top - pillHeight - dp(8)).coerceAtLeast(0)
-                    val rows = (if (moreOpen) others.size else shortcuts.size) + if (others.isNotEmpty()) 1 else 0
-                    layout.addView(scroll, LinearLayout.LayoutParams(pillWidth,
-                        minOf(dp(240), available, pillHeight * rows + dp(8) * (rows - 1))).apply { topMargin = dp(8) })
+                    val available = (placement.bottom - placement.top - pillHeight -
+                        gap - menu.paddingTop - menu.paddingBottom).coerceAtLeast(0)
+                    menu.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                        minOf(dp(240), available, dp(48) * choices.childCount)))
                     layout.scrollArea = scroll
                 }
             }
             DictationState.Saving -> label("Saving…")
-            is DictationState.Processing -> { controls.addView(ProgressBar(service).apply { indeterminateTintList = ColorStateList.valueOf(cream) }, LinearLayout.LayoutParams(dp(28), dp(28))); label("Transcribing…") }
+            is DictationState.Processing -> { controls.addView(ProgressBar(service).apply { indeterminateTintList = ColorStateList.valueOf(white) }, LinearLayout.LayoutParams(dp(28), dp(28))); label("Transcribing…") }
             is DictationState.Result -> { label("Saved"); button("Copy") { copy(state.text) }; button("Done", click = dismiss) }
             is DictationState.Error -> { label("Failed"); state.recordingId?.let { id -> button("Retry") { retry(id) } }; button("Details") { service.startActivity(android.content.Intent(service, com.notedown.MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }; button("×", "Dismiss", dismiss) }
         }
         place(layout)
+    }
+
+    private fun elapsedLabel(elapsed: Long): CharSequence {
+        val label = "● ${elapsed / 60}:${(elapsed % 60).toString().padStart(2, '0')}"
+        return android.text.SpannableString(label).apply {
+            setSpan(android.text.style.ForegroundColorSpan(red), 0, 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
     }
 
     private fun safePlacement(keyboardTop: Int?): OverlayPlacement {

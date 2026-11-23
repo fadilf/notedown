@@ -1,6 +1,15 @@
 package com.notedown.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
+import java.util.Locale
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.gestures.scrollBy
@@ -13,6 +22,10 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -28,6 +41,7 @@ import java.util.UUID
     val busy by vm.busy.collectAsStateWithLifecycle()
     val usage by vm.usage.collectAsStateWithLifecycle()
     var key by remember { mutableStateOf("") }
+    var replacingKey by remember { mutableStateOf(false) }
     var deleteAll by remember { mutableStateOf(false) }
     var editingProfile by remember { mutableStateOf<CleanupProfile?>(null) }
     val listState = rememberLazyListState()
@@ -46,49 +60,102 @@ import java.util.UUID
             if (distance != 0f) listState.scrollBy((distance / edge).coerceIn(-1f, 1f) * edge / 6f)
         }
     }
-    LazyColumn(modifier.fillMaxSize().onGloballyPositioned { viewport = it.boundsInRoot() }, state = listState,
-        contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        item { Text("Make it yours.", style = MaterialTheme.typography.headlineSmall) }
-        item { SettingsSection("OpenRouter") {
-            Text(if (keyPresent) "API key saved with Android Keystore encryption." else "Bring your own key. No account with Notedown is needed.")
-            OutlinedTextField(key, { key = it }, label = { Text(if (keyPresent) "Replace API key" else "API key") }, singleLine = true,
-                visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
-            Row { Button(onClick = { vm.key(key); key = "" }, enabled = !busy) { Text(if (key.isBlank() && keyPresent) "Validate saved key" else "Validate & save") }
-                if (keyPresent) TextButton(onClick = vm::removeKey) { Text("Remove") } }
-        } }
-        item { SettingsSection("Transcription") {
-            Text("Model availability, format support and pricing depend on the provider.", style = MaterialTheme.typography.bodySmall)
-            ModelPicker("Default model", settings.model, models["transcription"].orEmpty()) { vm.text("model", it) }
-            var language by remember(settings.language) { mutableStateOf(settings.language) }
-            OutlinedTextField(language, { language = it.take(2).lowercase(); vm.text("language", language) }, label = { Text("Language (ISO code, blank = auto)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            SettingSwitch("WAV compatibility mode", "Use WAV for recordings and untrimmed uploads. Turn off Skip silence for WAV-only providers.", settings.wav) { vm.flag("wav", it) }
-            SettingSwitch("Skip silence before transcription", "Faster on slow connections and slightly cheaper. Trims pauses and compresses uploads; keeps original recordings.", settings.skipSilence) { vm.flag("skipSilence", it) }
-            TextButton(onClick = vm::refresh, enabled = !busy) { Text(if (busy) "Contacting OpenRouter…" else "Refresh available models") }
-        } }
-        item { SettingsSection("Cleanup profiles") {
-            Text("Tap the menu pill below the recording timer to reveal cleanup profiles, then choose one to finish and clean up. The check mark transcribes without cleanup. Other saved profiles are available under More.")
-            Text("Drag a profile's handle up or down to reorder it.", style = MaterialTheme.typography.bodySmall)
-            CleanupProfileList(settings.cleanupProfiles, vm::moveProfile, { editingProfile = it }, vm::profileShortcut) { dragY = it }
-            OutlinedButton(onClick = { editingProfile = CleanupProfile(UUID.randomUUID().toString(), "") }) { Text("Add profile") }
-        } }
-        item { SettingsSection("Floating Button") {
-            SettingSwitch("Enable floating button above keyboard", "Requires Notedown's accessibility service.", settings.overlay) { vm.flag("overlay", it) }
-            Text("Drag the floating microphone to move it. It snaps to the nearest side and remembers its position.", style = MaterialTheme.typography.bodySmall)
-            TextButton(onClick = vm::resetOverlayPosition) { Text("Reset position above keyboard") }
-            Text("Finished dictation is inserted at the cursor in whichever text field is focused when processing completes. If no supported field is focused, use Copy or history.", style = MaterialTheme.typography.bodySmall)
-            Text("Android may briefly display the recording panel while enabling microphone access. Capture starts automatically, without another tap.", style = MaterialTheme.typography.bodySmall)
-            Text("Recordings stop automatically after 10 minutes. WAV uploads are limited to 25 MB. A failed request keeps the recording for retry.", style = MaterialTheme.typography.bodySmall)
-        } }
-        item { SettingsSection("Usage on this device") {
-            val actual = usage.mapNotNull { it.costUsd?.toBigDecimalOrNull() }.fold(BigDecimal.ZERO, BigDecimal::add)
-            Text("${usage.size} successful API requests", style = MaterialTheme.typography.titleMedium)
-            Text("Reported cost: $${actual.toPlainString()} USD")
-            Text("${usage.count { it.costUsd == null }} requests have no reported cost. Estimates are not added. Totals include deleted recordings and exclude usage from other devices.", style = MaterialTheme.typography.bodySmall)
-        } }
-        item { SettingsSection("Local history") {
-            Text("Recordings and transcripts are stored in app-private storage. Uninstalling Notedown removes them. Audio leaves this device only for transcription; cleanup sends the raw text.")
-            TextButton(onClick = { deleteAll = true }) { Text("Delete all recordings & transcripts", color = MaterialTheme.colorScheme.error) }
-        } }
+    Column(modifier.fillMaxSize()) {
+        ScreenHeading("Settings")
+        LazyColumn(Modifier.fillMaxSize().onGloballyPositioned { viewport = it.boundsInRoot() }, state = listState,
+            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            item { SettingsSection("OpenRouter", "Bring your own key. No Notedown account needed.") {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (keyPresent && !replacingKey) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("API key", style = MaterialTheme.typography.titleMedium)
+                                Text("Saved · encrypted on device", style = MaterialTheme.typography.bodySmall.copy(fontFamily = Mono),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            OutlinedButton(onClick = { replacingKey = true }) { Text("Replace") }
+                        }
+                    } else {
+                        OutlinedTextField(key, { key = it }, label = { Text(if (keyPresent) "Replace API key" else "API key") },
+                            singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilledTonalButton(onClick = { vm.key(key); key = ""; replacingKey = false },
+                            enabled = !busy && (key.isNotBlank() || keyPresent)) {
+                            Text(if (key.isBlank() && keyPresent) "Validate saved key" else "Validate & save")
+                        }
+                        if (replacingKey) TextButton(onClick = { key = ""; replacingKey = false }) { Text("Cancel") }
+                        else if (keyPresent) TextButton(onClick = vm::removeKey) {
+                            Text("Remove", color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
+            } }
+            item { SettingsSection("Transcription") {
+                ModelPicker("Default model", settings.model, models["transcription"].orEmpty()) { vm.text("model", it) }
+                HorizontalDivider()
+                var language by remember(settings.language) { mutableStateOf(settings.language) }
+                Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text("Language", style = MaterialTheme.typography.titleMedium)
+                        Text("ISO code · blank for auto-detect", style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    OutlinedTextField(language, {
+                        language = it.take(2).lowercase(Locale.ROOT)
+                        vm.text("language", language)
+                    }, singleLine = true, placeholder = { Text("Auto") },
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = Mono, textAlign = TextAlign.Center),
+                        modifier = Modifier.width(78.dp).semantics { contentDescription = "Language ISO code" })
+                }
+                HorizontalDivider()
+                SettingSwitch("Skip silence", "Trims pauses and compresses uploads. Keeps the original audio.", settings.skipSilence) { vm.flag("skipSilence", it) }
+                HorizontalDivider()
+                SettingSwitch("WAV compatibility mode", "For WAV-only providers, turn off Skip silence.", settings.wav) { vm.flag("wav", it) }
+                HorizontalDivider()
+                TextButton(onClick = vm::refresh, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (busy) "Contacting OpenRouter…" else "Refresh available models")
+                }
+            } }
+            item { SettingsSection("Cleanup profiles",
+                "Enabled shortcuts appear in the menu while recording. Tap a profile to edit it or drag its handle to reorder."
+            ) {
+                CleanupProfileList(settings.cleanupProfiles, vm::moveProfile, { editingProfile = it }, vm::profileShortcut) { dragY = it }
+                HorizontalDivider()
+                TextButton(onClick = { editingProfile = CleanupProfile(UUID.randomUUID().toString(), "") },
+                    modifier = Modifier.fillMaxWidth()) { Text("Add profile") }
+            } }
+            item { SettingsSection("Floating button",
+                "Drag the mic to move it. Finished dictation goes into whichever eligible field is focused. Recordings stop at 10 minutes. Uploads are limited to 25 MB."
+            ) {
+                SettingSwitch("Show above keyboard", "Requires the accessibility service.", settings.overlay) { vm.flag("overlay", it) }
+                HorizontalDivider()
+                TextButton(onClick = vm::resetOverlayPosition, modifier = Modifier.fillMaxWidth()) { Text("Reset position") }
+            } }
+            item {
+                val actual = usage.mapNotNull { it.costUsd?.toBigDecimalOrNull() }.fold(BigDecimal.ZERO, BigDecimal::add)
+                val unknown = usage.count { it.costUsd == null }
+                SettingsSection("Usage on this device",
+                    "$unknown requests have no reported cost. Totals include deleted recordings and exclude other devices."
+                ) {
+                    Row(Modifier.height(IntrinsicSize.Min)) {
+                        UsageMetric(usage.size.toString(), "successful requests", Modifier.weight(1f))
+                        VerticalDivider()
+                        UsageMetric("$${actual.toPlainString()}", "reported cost (USD)", Modifier.weight(1f))
+                    }
+                }
+            }
+            item { SettingsSection("Local history") {
+                Text("Recordings, transcripts, and your Scratchpad draft are stored on this device and removed on uninstall. OpenRouter receives audio for transcription and text for cleanup or Ask AI.",
+                    Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
+                HorizontalDivider()
+                TextButton(onClick = { deleteAll = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Delete all recordings & transcripts", color = MaterialTheme.colorScheme.error)
+                }
+            } }
+        }
     }
     if (deleteAll) AlertDialog(onDismissRequest = { deleteAll = false }, title = { Text("Delete all history?") }, text = { Text("All recordings and transcript versions will be permanently removed. The usage ledger is retained.") }, confirmButton = { TextButton(onClick = { deleteAll = false; vm.deleteAll() }) { Text("Delete all") } }, dismissButton = { TextButton(onClick = { deleteAll = false }) { Text("Cancel") } })
     editingProfile?.let { profile ->
@@ -102,45 +169,108 @@ import java.util.UUID
     dismiss: () -> Unit, save: (CleanupProfile) -> Unit, delete: () -> Unit) {
     var draft by remember(profile.id) { mutableStateOf(profile) }
     var deleting by remember { mutableStateOf(false) }
-    AlertDialog(onDismissRequest = dismiss, title = { Text(if (existing) "Edit profile" else "Add profile") }, text = {
-        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedTextField(draft.name, { draft = draft.copy(name = it.take(80)) }, label = { Text("Name") }, singleLine = true)
-            CleanupProfileIconPicker(draft.icon) { draft = draft.copy(icon = it) }
-            ModelPicker("Cleanup model", draft.model, models) { draft = draft.copy(model = it) }
-            OutlinedTextField(draft.prompt, { draft = draft.copy(prompt = it.take(3000)) }, label = { Text("Cleanup instructions") }, minLines = 4)
-            SettingSwitch("Show shortcut", "Below the floating recording controls", draft.shortcut) { draft = draft.copy(shortcut = it) }
-            if (existing) TextButton(onClick = { deleting = true }) { Text("Delete profile", color = MaterialTheme.colorScheme.error) }
+    Dialog(onDismissRequest = dismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(
+            Modifier.padding(horizontal = 12.dp, vertical = 20.dp).widthIn(max = 520.dp).fillMaxWidth(),
+            shape = MaterialTheme.shapes.extraLarge
+        ) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (existing) "Edit profile" else "Add profile", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
+                    if (existing) TextButton(onClick = { deleting = true }) {
+                        Text("Delete profile", color = MaterialTheme.colorScheme.error)
+                    }
+                }
+                OutlinedTextField(draft.name, { draft = draft.copy(name = it.take(80)) },
+                    label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                CleanupProfileIconPicker(draft.icon) { draft = draft.copy(icon = it) }
+                Surface(shape = MaterialTheme.shapes.medium, border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+                    ModelPicker("Cleanup model", draft.model, models) { draft = draft.copy(model = it) }
+                }
+                OutlinedTextField(draft.prompt, { draft = draft.copy(prompt = it.take(3000)) },
+                    label = { Text("Instructions") }, minLines = 4, maxLines = 7,
+                    supportingText = { Text("${draft.prompt.length} / 3000") }, modifier = Modifier.fillMaxWidth())
+                Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.background) {
+                    SettingSwitch("Show while recording", "In Scratchpad and floating controls.", draft.shortcut) {
+                        draft = draft.copy(shortcut = it)
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = dismiss, modifier = Modifier.weight(1f)) { Text("Cancel") }
+                    Button(onClick = { save(draft.copy(name = draft.name.trim(), prompt = draft.prompt.trim())) },
+                        enabled = draft.name.isNotBlank() && draft.prompt.isNotBlank() && draft.model.isNotBlank(),
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.inverseSurface),
+                        modifier = Modifier.weight(1f)) { Text("Save") }
+                }
+            }
         }
-    }, confirmButton = {
-        TextButton(onClick = { save(draft.copy(name = draft.name.trim(), prompt = draft.prompt.trim())) },
-            enabled = draft.name.isNotBlank() && draft.prompt.isNotBlank() && draft.model.isNotBlank()) { Text("Save") }
-    }, dismissButton = { TextButton(onClick = dismiss) { Text("Cancel") } })
+    }
     if (deleting) AlertDialog(onDismissRequest = { deleting = false }, title = { Text("Delete profile?") },
         text = { Text("Queued transcriptions keep their saved settings.") },
         confirmButton = { TextButton(onClick = delete) { Text("Delete") } },
         dismissButton = { TextButton(onClick = { deleting = false }) { Text("Cancel") } })
 }
-@Composable fun SettingsSection(title: String, content: @Composable ColumnScope.() -> Unit) {
-    PaperCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(title, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
-            content()
+@Composable
+private fun SettingsSection(title: String, description: String? = null, content: @Composable ColumnScope.() -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(title.uppercase(Locale.ROOT), Modifier.padding(horizontal = 8.dp),
+            style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.7.sp), color = colors.onSurfaceVariant)
+        NotedownCard(Modifier.fillMaxWidth(), content)
+        description?.let {
+            Text(it, Modifier.padding(horizontal = 8.dp), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         }
     }
 }
-@Composable fun SettingSwitch(title: String, subtitle: String, checked: Boolean, change: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(Modifier.weight(1f)) { Text(title, style = MaterialTheme.typography.titleMedium); Text(subtitle, style = MaterialTheme.typography.bodySmall) }
-        Switch(checked, change)
+
+@Composable
+private fun UsageMetric(value: String, label: String, modifier: Modifier) {
+    Column(modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(value, style = MaterialTheme.typography.titleLarge.copy(fontFamily = Mono, fontSize = 20.sp))
+        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
+
+@Composable fun SettingSwitch(title: String, subtitle: String, checked: Boolean, change: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().toggleable(checked, role = Role.Switch, onValueChange = change).padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked, onCheckedChange = null, colors = settingsSwitchColors())
+    }
+}
+
+@Composable
+internal fun settingsSwitchColors() = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.inverseSurface)
+
 @Composable fun ModelPicker(label: String, selected: String, models: List<RouterModel>, change: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
-    OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) {
-        Column { Text(label, style = MaterialTheme.typography.labelSmall); Text(models.firstOrNull { it.id == selected }?.name ?: selected.ifBlank { "Choose a model" }) }
+    Column {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button) { query = ""; open = true }
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(label, style = MaterialTheme.typography.titleMedium)
+                Text(selected.ifBlank { "Choose a model" }, style = MaterialTheme.typography.bodySmall.copy(fontFamily = Mono),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (selected.isNotBlank() && models.isNotEmpty() && models.none { it.id == selected }) {
+            Text("Selected model is unavailable in the current catalog. Choose another before dictating.",
+                Modifier.padding(horizontal = 16.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall)
+        }
     }
-    if (selected.isNotBlank() && models.isNotEmpty() && models.none { it.id == selected }) Text("Selected model is unavailable in the current catalog. Choose another before dictating.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
     if (open) ModelPickerDialog(label, selected, models, query, { query = it }, { open = false }) {
         change(it)
         open = false

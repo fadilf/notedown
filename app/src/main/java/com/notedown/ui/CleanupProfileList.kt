@@ -4,10 +4,13 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.drag
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DragHandle
-import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -113,8 +116,8 @@ import com.notedown.data.CleanupProfile
                     translationY = if (draggedId == profile.id) center - (bounds[profile.id]?.center?.y ?: center) else 0f
                 }, color = MaterialTheme.colorScheme.surface, shadowElevation = if (dragging) 6.dp else 0.dp) {
                     Column {
-                        HorizontalDivider()
-                        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (index > 0) HorizontalDivider()
+                        Row(Modifier.fillMaxWidth().padding(end = 12.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(48.dp).semantics {
                                 contentDescription = "Reorder ${profile.name}"
                                 customActions = buildList {
@@ -124,13 +127,26 @@ import com.notedown.data.CleanupProfile
                             }, contentAlignment = Alignment.Center) {
                                 Icon(Icons.Outlined.DragHandle, contentDescription = null)
                             }
-                            Column(Modifier.weight(1f)) {
-                                Text(profile.name, style = MaterialTheme.typography.titleMedium)
-                                Text("Show below recording controls", style = MaterialTheme.typography.bodySmall)
-                                if (profile.model.isBlank()) Text("Choose a cleanup model before using this profile.", style = MaterialTheme.typography.bodySmall)
+                            Row(
+                                Modifier.weight(1f).heightIn(min = 48.dp)
+                                    .semantics { contentDescription = "Edit ${profile.name}" }
+                                    .clickable { edit(profile) }.padding(end = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Box(Modifier.size(36.dp).background(MaterialTheme.colorScheme.background, MaterialTheme.shapes.small),
+                                    contentAlignment = Alignment.Center) {
+                                    Icon(painterResource(profile.icon.drawableResource), null, Modifier.size(18.dp))
+                                }
+                                Column(Modifier.weight(1f)) {
+                                    Text(profile.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Text(profile.model.ifBlank { "Choose a cleanup model" }, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = Mono), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                             }
-                            IconButton(onClick = { edit(profile) }) { Icon(Icons.Outlined.Edit, "Edit ${profile.name}") }
-                            Switch(profile.shortcut, { shortcut(profile.id, it) }, Modifier.semantics { contentDescription = "Show ${profile.name} below recording controls" })
+                            Switch(profile.shortcut, { shortcut(profile.id, it) },
+                                Modifier.semantics { contentDescription = "Show ${profile.name} below recording controls" },
+                                colors = settingsSwitchColors())
                         }
                     }
                 }
