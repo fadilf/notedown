@@ -33,6 +33,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.zIndex
 import com.notedown.data.CleanupProfile
 
+private val ProfileDragHandleWidth = 36.dp
+
 @Composable internal fun CleanupProfileList(
     profiles: List<CleanupProfile>,
     move: (String, Int) -> Unit,
@@ -46,7 +48,7 @@ import com.notedown.data.CleanupProfile
     var originalIndex by remember { mutableIntStateOf(0) }
     var grabOffset by remember { mutableFloatStateOf(0f) }
     val bounds = remember { mutableStateMapOf<String, Rect>() }
-    val handleWidth = with(LocalDensity.current) { 48.dp.toPx() }
+    val handleWidthPx = with(LocalDensity.current) { ProfileDragHandleWidth.roundToPx() }
     val direction = LocalLayoutDirection.current
     var listCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val latestMove by rememberUpdatedState(move)
@@ -85,13 +87,13 @@ import com.notedown.data.CleanupProfile
         latestPosition(null)
     })
     val cancel by rememberUpdatedState<() -> Unit>({ draggedId = null; ordered = profiles; latestPosition(null) })
-    Column(Modifier.onGloballyPositioned { listCoordinates = it }.pointerInput(handleWidth, direction) {
+    Column(Modifier.onGloballyPositioned { listCoordinates = it }.pointerInput(handleWidthPx, direction) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
             val position = listCoordinates?.localToRoot(down.position) ?: return@awaitEachGesture
             val id = bounds.entries.firstOrNull {
-                it.value.contains(position) && if (direction == LayoutDirection.Ltr) position.x < it.value.left + handleWidth
-                    else position.x > it.value.right - handleWidth
+                it.value.contains(position) && if (direction == LayoutDirection.Ltr) position.x < it.value.left + handleWidthPx
+                    else position.x >= it.value.right - handleWidthPx
             }?.key ?: return@awaitEachGesture
             val slop = awaitTouchSlopOrCancellation(down.id) { change, _ -> change.consume() } ?: return@awaitEachGesture
             start(id, position.y)
@@ -118,14 +120,14 @@ import com.notedown.data.CleanupProfile
                     Column {
                         if (index > 0) HorizontalDivider()
                         Row(Modifier.fillMaxWidth().padding(end = 12.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(48.dp).semantics {
+                            Box(Modifier.size(width = ProfileDragHandleWidth, height = 48.dp).semantics {
                                 contentDescription = "Reorder ${profile.name}"
                                 customActions = buildList {
                                     if (index > 0) add(CustomAccessibilityAction("Move up") { move(profile.id, -1); true })
                                     if (index < ordered.lastIndex) add(CustomAccessibilityAction("Move down") { move(profile.id, 1); true })
                                 }
                             }, contentAlignment = Alignment.Center) {
-                                Icon(Icons.Outlined.DragHandle, contentDescription = null)
+                                Icon(Icons.Outlined.DragHandle, contentDescription = null, modifier = Modifier.size(20.dp))
                             }
                             Row(
                                 Modifier.weight(1f).heightIn(min = 48.dp)
